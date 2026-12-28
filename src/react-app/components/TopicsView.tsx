@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import type { TopicWithStats } from "../../shared/types";
 import { SUBJECT_MAX_LENGTH, TOPIC_NAME_MAX_LENGTH } from "../../shared/validation";
 import { ApiError, apiDelete, apiPost, apiPut } from "../lib/api";
@@ -10,6 +10,19 @@ interface TopicsViewProps {
   error: string | null;
   onRefresh: () => Promise<void>;
   onQuickLog: (topicId: number) => void;
+}
+
+const BOOK_COLORS = [
+  "#4f46e5",
+  "#0891b2",
+  "#059669",
+  "#d97706",
+  "#be123c",
+  "#7c3aed",
+] as const;
+
+function getBookColor(index: number): string {
+  return BOOK_COLORS[index % BOOK_COLORS.length];
 }
 
 function formatDuration(totalMinutes: number): string {
@@ -32,8 +45,7 @@ export function TopicsView({
   const nameInputId = useId();
   const subjectListId = useId();
 
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
-  const [collapsedSubjects, setCollapsedSubjects] = useState<Set<string>>(() => new Set());
+  const [openSubjectKey, setOpenSubjectKey] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTopic, setEditingTopic] = useState<TopicWithStats | null>(null);
   const [subject, setSubject] = useState("");
@@ -45,32 +57,7 @@ export function TopicsView({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const subjects = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const topic of topics) {
-      const key = topic.subject.toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, topic.subject);
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [topics]);
-
-  const activeSubjectFilter =
-    selectedSubject === "all" ||
-    subjects.some((s) => s.toLowerCase() === selectedSubject.toLowerCase())
-      ? selectedSubject
-      : "all";
-
-  const visibleTopics = useMemo(() => {
-    if (activeSubjectFilter === "all") {
-      return topics;
-    }
-    const target = activeSubjectFilter.toLowerCase();
-    return topics.filter((t) => t.subject.toLowerCase() === target);
-  }, [topics, activeSubjectFilter]);
-
-  const groupedSubjects = useMemo(() => {
+  const subjectGroups = useMemo(() => {
     const groups = new Map<
       string,
       {
@@ -79,10 +66,11 @@ export function TopicsView({
         topics: TopicWithStats[];
         totalLogs: number;
         totalMinutes: number;
+        lastStudiedOn: string | null;
       }
     >();
 
-    for (const topic of visibleTopics) {
+    for (const topic of topics) {
       const key = topic.subject.toLowerCase();
       let group = groups.get(key);
       if (!group) {
@@ -92,46 +80,45 @@ export function TopicsView({
           topics: [],
           totalLogs: 0,
           totalMinutes: 0,
+          lastStudiedOn: null,
         };
         groups.set(key, group);
       }
       group.topics.push(topic);
       group.totalLogs += topic.totalLogs;
       group.totalMinutes += topic.totalMinutes;
+      if (
+        topic.lastStudiedOn &&
+        (!group.lastStudiedOn || topic.lastStudiedOn > group.lastStudiedOn)
+      ) {
+        group.lastStudiedOn = topic.lastStudiedOn;
+      }
     }
 
-    return Array.from(groups.values()).sort((a, b) => a.subject.localeCompare(b.subject));
-  }, [visibleTopics]);
+    return Array.from(groups.values())
+      .sort((a, b) => a.subject.localeCompare(b.subject))
+      .map((group, idx) => ({
+        ...group,
+        color: getBookColor(idx),
+      }));
+  }, [topics]);
 
-  function toggleSubject(key: string) {
-    setCollapsedSubjects((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  }
+  const subjects = useMemo(
+    () => subjectGroups.map((g) => g.subject),
+    [subjectGroups],
+  );
+
+  const activeGroup = useMemo(() => {
+    if (!openSubjectKey) return null;
+    return subjectGroups.find((g) => g.key === openSubjectKey) ?? null;
+  }, [openSubjectKey, subjectGroups]);
 
   function openCreateForm(presetSubject?: string) {
     setEditingTopic(null);
-    const nextSubject =
-      presetSubject ?? (activeSubjectFilter === "all" ? "" : activeSubjectFilter);
-    setSubject(nextSubject);
+    setSubject(presetSubject ?? activeGroup?.subject ?? "");
     setName("");
     setFormError(null);
     setFormOpen(true);
-    if (nextSubject) {
-      const key = nextSubject.toLowerCase();
-      setCollapsedSubjects((prev) => {
-        if (!prev.has(key)) return prev;
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-    }
   }
 
   function openEditForm(topic: TopicWithStats) {
@@ -170,6 +157,9 @@ export function TopicsView({
       setEditingTopic(null);
       setSubject("");
       setName("");
+      if (!editingTopic && openSubjectKey) {
+        setOpenSubjectKey(trimmedSubject.toLowerCase());
+      }
       await onRefresh();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Failed to save topic.");
@@ -197,9 +187,13 @@ export function TopicsView({
     <section className="view-reveal stack-lg">
       <div className="view-header">
         <div>
-          <h1 className="view-title">Subjects and topics</h1>
+          <h1 className="view-title">
+            {activeGroup ? activeGroup.subject : "Subjects"}
+          </h1>
           <p className="view-subtitle">
-            Organize what you are studying by subject and launch study or revision logs in one click.
+            {activeGroup
+              ? `${activeGroup.topics.length} ${activeGroup.topics.length === 1 ? "topic" : "topics"} inside this subject book.`
+              : "Open a subject book to view and manage its topics."}
           </p>
         </div>
 
@@ -208,14 +202,14 @@ export function TopicsView({
           className="btn btn-primary"
           onClick={() => openCreateForm()}
         >
-          + New subject / topic
+          {activeGroup ? "+ Add topic" : "+ New subject"}
         </button>
       </div>
 
       {formOpen && (
-        <form className="glass-panel panel-card stack-md" onSubmit={handleFormSubmit}>
+        <form className="glass-panel panel-card stack-md view-reveal" onSubmit={handleFormSubmit}>
           <div className="modal-header">
-            <h2>{editingTopic ? "Edit topic" : "Add topic"}</h2>
+            <h2>{editingTopic ? "Edit topic" : activeGroup ? "Add topic" : "New subject & first topic"}</h2>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -307,166 +301,130 @@ export function TopicsView({
         </div>
       )}
 
-      {subjects.length > 0 && (
-        <div className="chip-row" role="group" aria-label="Filter by subject">
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={activeSubjectFilter === "all"}
-            onClick={() => setSelectedSubject("all")}
-          >
-            All ({topics.length})
-          </button>
-          {subjects.map((s) => {
-            const count = topics.filter(
-              (t) => t.subject.toLowerCase() === s.toLowerCase(),
-            ).length;
-            return (
-              <button
-                key={s}
-                type="button"
-                className="chip"
-                aria-pressed={activeSubjectFilter.toLowerCase() === s.toLowerCase()}
-                onClick={() => setSelectedSubject(s)}
-              >
-                {s} ({count})
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {loading && topics.length === 0 ? (
         <div className="glass-panel panel-card">
-          <p>Loading topics…</p>
+          <p>Loading subjects…</p>
         </div>
-      ) : visibleTopics.length === 0 ? (
+      ) : subjectGroups.length === 0 ? (
         <div className="glass-panel empty-state">
-          <h2>No topics yet</h2>
+          <h2>No subjects yet</h2>
           <p>
-            Create your first subject and topic to start logging study and revision sessions.
+            Create your first subject book and topic to start logging study and revision sessions.
           </p>
           <button type="button" className="btn btn-primary" onClick={() => openCreateForm()}>
-            Create first subject &amp; topic
+            Create first subject
           </button>
         </div>
-      ) : (
-        <div className="subject-sections">
-          {groupedSubjects.map((group) => {
-            const isCollapsed = collapsedSubjects.has(group.key);
-            return (
-              <section
-                key={group.key}
-                className="glass-panel subject-section"
-                aria-label={`Subject ${group.subject}`}
-              >
-                <div className="subject-section-head">
-                  <button
-                    type="button"
-                    className="subject-toggle"
-                    aria-expanded={!isCollapsed}
-                    onClick={() => toggleSubject(group.key)}
-                  >
-                    <span
-                      className={`subject-chevron${isCollapsed ? " is-collapsed" : ""}`}
-                      aria-hidden="true"
-                    >
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="m6 9 6 6 6-6" />
-                      </svg>
-                    </span>
-                    <h2 className="subject-title">{group.subject}</h2>
-                  </button>
+      ) : activeGroup ? (
+        <div className="stack-md view-reveal" key={activeGroup.key}>
+          <div className="subject-detail-head">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setOpenSubjectKey(null)}
+            >
+              ← All subjects
+            </button>
 
-                  <div className="subject-meta">
-                    <span className="pill mono">
-                      {group.topics.length} {group.topics.length === 1 ? "topic" : "topics"}
+            <div className="subject-meta">
+              <span
+                className="subject-spine-dot"
+                style={{ "--book-accent": activeGroup.color } as CSSProperties}
+                aria-hidden="true"
+              />
+              <span className="pill mono">
+                {activeGroup.totalLogs} {activeGroup.totalLogs === 1 ? "session" : "sessions"}
+              </span>
+              <span className="pill mono">{formatDuration(activeGroup.totalMinutes)}</span>
+            </div>
+          </div>
+
+          <div className="glass-panel subject-section">
+            <span className="topics-subsection-label">Topics</span>
+            <div className="topic-grid">
+              {activeGroup.topics.map((topic) => (
+                <article key={topic.id} className="topic-card">
+                  <div className="topic-card-head">
+                    <h2 className="topic-title">{topic.name}</h2>
+                    <span className="mono muted-sm">
+                      {topic.lastStudiedOn ? `Last ${topic.lastStudiedOn}` : "No logs yet"}
                     </span>
-                    <span className="pill mono">
-                      {group.totalLogs} {group.totalLogs === 1 ? "session" : "sessions"}
-                    </span>
-                    <span className="pill mono">{formatDuration(group.totalMinutes)}</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => openCreateForm(group.subject)}
-                    >
-                      + Add topic
-                    </button>
                   </div>
-                </div>
 
-                {!isCollapsed && (
-                  <div className="topics-subsection">
-                    <span className="topics-subsection-label">Topics</span>
-                    <div className="topic-grid">
-                      {group.topics.map((topic) => (
-                        <article key={topic.id} className="topic-card">
-                          <div className="topic-card-head">
-                            <h3 className="topic-title">{topic.name}</h3>
-                            <span className="mono muted-sm">
-                              {topic.lastStudiedOn
-                                ? `Last ${topic.lastStudiedOn}`
-                                : "No logs yet"}
-                            </span>
-                          </div>
-
-                          <div className="topic-metrics">
-                            <div>
-                              <span className="metric-label">Sessions</span>
-                              <span className="metric-inline mono">{topic.totalLogs}</span>
-                            </div>
-                            <div>
-                              <span className="metric-label">Total time</span>
-                              <span className="metric-inline mono">
-                                {formatDuration(topic.totalMinutes)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="topic-card-actions">
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => onQuickLog(topic.id)}
-                            >
-                              Log session
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => openEditForm(topic)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm btn-danger-text"
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteTarget(topic);
-                              }}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </article>
-                      ))}
+                  <div className="topic-metrics">
+                    <div>
+                      <span className="metric-label">Sessions</span>
+                      <span className="metric-inline mono">{topic.totalLogs}</span>
+                    </div>
+                    <div>
+                      <span className="metric-label">Total time</span>
+                      <span className="metric-inline mono">
+                        {formatDuration(topic.totalMinutes)}
+                      </span>
                     </div>
                   </div>
+
+                  <div className="topic-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onQuickLog(topic.id)}
+                    >
+                      Log session
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => openEditForm(topic)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm btn-danger-text"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setDeleteTarget(topic);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="subject-shelf view-reveal">
+          {subjectGroups.map((group) => (
+            <button
+              key={group.key}
+              type="button"
+              className="subject-book"
+              style={{ "--book-accent": group.color } as CSSProperties}
+              onClick={() => setOpenSubjectKey(group.key)}
+            >
+              <div>
+                <h2 className="subject-book-title">{group.subject}</h2>
+              </div>
+
+              <div className="subject-book-meta">
+                <span className="mono">
+                  {group.topics.length} {group.topics.length === 1 ? "topic" : "topics"}
+                </span>
+                <span className="mono">
+                  {group.totalLogs} {group.totalLogs === 1 ? "session" : "sessions"} ·{" "}
+                  {formatDuration(group.totalMinutes)}
+                </span>
+                {group.lastStudiedOn && (
+                  <span className="mono">Last {group.lastStudiedOn}</span>
                 )}
-              </section>
-            );
-          })}
+              </div>
+
+              <span className="subject-book-cta">Open book →</span>
+            </button>
+          ))}
         </div>
       )}
 

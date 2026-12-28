@@ -1010,6 +1010,108 @@ textarea {
   color: var(--text-primary);
 }
 
+.subject-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem;
+}
+
+.subject-book {
+  position: relative;
+  width: 100%;
+  padding: 1.25rem 1.25rem 1.15rem 1.5rem;
+  border-radius: 6px 14px 14px 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--glass-surface);
+  box-shadow: var(--shadow-glass);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  overflow: hidden;
+  transition:
+    transform var(--duration-ui) var(--ease-snappy),
+    box-shadow var(--duration-ui) var(--ease-snappy),
+    border-color var(--duration-ui) var(--ease-snappy);
+}
+
+.subject-book::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  background: var(--book-accent, var(--accent));
+}
+
+.subject-book::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  width: 1px;
+  background: var(--border-hairline);
+}
+
+.subject-book:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+  border-color: var(--border-strong);
+}
+
+.subject-book-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.subject-book-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.subject-book-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--book-accent, var(--accent));
+}
+
+.subject-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.subject-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.subject-spine-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--book-accent, var(--accent));
+  flex-shrink: 0;
+}
+
 .topic-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
