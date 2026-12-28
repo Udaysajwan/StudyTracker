@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "studytrack",
+  "name": "studytracker",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-28",
   "compatibility_flags": ["nodejs_compat"],
@@ -21,7 +21,7 @@
     {
       "binding": "DB",
       "database_name": "studytrack-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "2122166d-7aef-4551-ba2b-5adee9682e06",
       "migrations_dir": "migrations"
     }
   ],
