@@ -1,0 +1,129 @@
+{
+  "project": "StudyTrack",
+  "agent_instructions": {
+    "goal": "Build and deploy an online study and revision tracker with per-account data.",
+    "how_to_work": [
+      "Follow build_steps in order",
+      "Finish and test each step before the next",
+      "Check current Cloudflare and Firebase docs for commands, limits and pricing",
+      "Stay on free tiers; ask the owner before anything paid",
+      "Never commit secrets or real user data",
+      "Ask the owner when a requirement is unclear"
+    ],
+    "owner_must_provide": [
+      "Cloudflare account access",
+      "Firebase project and web app config",
+      "Time zone for dates (suggested: Asia/Kolkata)"
+    ]
+  },
+  "explanation": {
+    "purpose": "Record what was studied and when, count revisions per week, month and year, and show what is due. It is also a resume project.",
+    "architecture": "React app -> Firebase sign-in -> Cloudflare Worker (checks ID token) -> Cloudflare D1. The same Worker serves the built React files.",
+    "why": {
+      "one_worker": "One deployment and no CORS setup",
+      "d1": "Simple database inside Cloudflare; it uses SQLite syntax, not MySQL",
+      "firebase": "Handles passwords, Google sign-in and guest accounts"
+    }
+  },
+  "stack": {
+    "frontend": [
+      "React",
+      "Vite",
+      "Chart.js"
+    ],
+    "backend": [
+      "Cloudflare Workers",
+      "Hono",
+      "jose"
+    ],
+    "database": "Cloudflare D1",
+    "auth": "Firebase Authentication (email/password, Google, anonymous)"
+  },
+  "features": {
+    "v1": [
+      "Personal login",
+      "Guest login with sample data",
+      "Add, edit and delete subjects and topics",
+      "Log study or revision with date and minutes",
+      "History by date",
+      "Revision counts per week (Monday start), month and year",
+      "Due-today list",
+      "CSV export, JSON export and JSON import"
+    ],
+    "later": [
+      "Mistake notebook",
+      "Streaks",
+      "Calendar heatmap",
+      "AI quiz from notes"
+    ]
+  },
+  "rules": {
+    "revision_intervals": "Due 1, 3, 7 and 21 days after first study, moving to the next interval after each revision. Count the next gap from the actual revision date. After 21, repeat every 21 days.",
+    "dates": "Store studied_on as YYYY-MM-DD in the user's local time zone",
+    "guest": "Each guest has separate data. Delete guest data older than 24 hours with a daily Cron Trigger. Anonymous Firebase accounts may remain."
+  },
+  "database_schema": [
+    "CREATE TABLE users (id TEXT PRIMARY KEY, is_guest INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);",
+    "CREATE TABLE topics (id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, subject TEXT NOT NULL, name TEXT NOT NULL);",
+    "CREATE TABLE study_logs (id INTEGER PRIMARY KEY, topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, studied_on TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('study','revision')), minutes INTEGER NOT NULL CHECK (minutes > 0));",
+    "CREATE INDEX idx_topics_user ON topics(user_id);",
+    "CREATE INDEX idx_logs_topic_date ON study_logs(topic_id, studied_on);"
+  ],
+  "api": [
+    "POST /api/session (create user row; seed sample data for a new guest)",
+    "GET, POST /api/topics",
+    "PUT, DELETE /api/topics/:id",
+    "GET, POST /api/logs",
+    "PUT, DELETE /api/logs/:id",
+    "GET /api/reports",
+    "GET /api/due",
+    "GET /api/export?format=csv|json",
+    "POST /api/import"
+  ],
+  "security": [
+    "Verify Firebase ID token signature, issuer, audience and expiry on every API request",
+    "Take user_id only from the verified token (sub)",
+    "Derive is_guest from the token's sign-in provider",
+    "Check ownership on every read and write",
+    "Validate input and use parameterised queries",
+    "Limit request rates and import file size",
+    "Prevent spreadsheet formula injection in CSV export"
+  ],
+  "build_steps": [
+    {
+      "step": 1,
+      "task": "Set up React, Worker and D1 locally",
+      "done_when": "Home page and a test API run locally"
+    },
+    {
+      "step": 2,
+      "task": "Create schema and Firebase sign-in with token checks",
+      "done_when": "Requests without a valid token get 401"
+    },
+    {
+      "step": 3,
+      "task": "Guest login and sample data",
+      "done_when": "Two guests cannot see each other's data"
+    },
+    {
+      "step": 4,
+      "task": "Topics, logs and history",
+      "done_when": "Data persists and users cannot access others' records"
+    },
+    {
+      "step": 5,
+      "task": "Reports and due list",
+      "done_when": "Tests pass for week, month, year boundaries and intervals"
+    },
+    {
+      "step": 6,
+      "task": "Export and import",
+      "done_when": "An export restores into an empty account with matching records"
+    },
+    {
+      "step": 7,
+      "task": "Guest cleanup, tests and deployment",
+      "done_when": "Live site works on phone and laptop, and README explains setup and backup"
+    }
+  ]
+}
