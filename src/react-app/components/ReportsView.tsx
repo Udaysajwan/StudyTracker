@@ -65,13 +65,13 @@ export function ReportsView({ refreshVersion, resolvedTheme }: ReportsViewProps)
   const palette = useMemo(() => {
     const isDark = resolvedTheme === "dark";
     return {
-      text: isDark ? "#94a3b8" : "#475569",
-      title: isDark ? "#edf2f7" : "#0f172a",
-      grid: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 23, 42, 0.08)",
-      tooltipBg: isDark ? "rgba(15, 23, 42, 0.94)" : "rgba(255, 255, 255, 0.96)",
-      tooltipBorder: isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(15, 23, 42, 0.14)",
-      revisions: isDark ? "#2dd4bf" : "#0d9488",
-      studies: isDark ? "rgba(148, 163, 184, 0.45)" : "rgba(100, 116, 139, 0.42)",
+      text: isDark ? "#9ca3af" : "#6b7280",
+      title: isDark ? "#f3f4f6" : "#111827",
+      grid: isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(17, 24, 39, 0.06)",
+      tooltipBg: isDark ? "rgba(25, 28, 36, 0.96)" : "rgba(255, 255, 255, 0.98)",
+      tooltipBorder: isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(17, 24, 39, 0.1)",
+      revisions: isDark ? "#818cf8" : "#4f46e5",
+      studies: isDark ? "rgba(156, 163, 175, 0.38)" : "rgba(107, 114, 128, 0.28)",
     };
   }, [resolvedTheme]);
 
@@ -84,7 +84,7 @@ export function ReportsView({ refreshVersion, resolvedTheme }: ReportsViewProps)
     return {
       responsive: true,
       maintainAspectRatio: false,
-      animation: reducedMotion ? false : { duration: 220 },
+      animation: reducedMotion ? false : { duration: 420, easing: "easeOutQuart" },
       interaction: {
         mode: "index",
         intersect: false,
