@@ -33,6 +33,7 @@ export function TopicsView({
   const subjectListId = useId();
 
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
+  const [collapsedSubjects, setCollapsedSubjects] = useState<Set<string>>(() => new Set());
   const [formOpen, setFormOpen] = useState(false);
   const [editingTopic, setEditingTopic] = useState<TopicWithStats | null>(null);
   const [subject, setSubject] = useState("");
@@ -69,12 +70,68 @@ export function TopicsView({
     return topics.filter((t) => t.subject.toLowerCase() === target);
   }, [topics, activeSubjectFilter]);
 
-  function openCreateForm() {
+  const groupedSubjects = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        subject: string;
+        topics: TopicWithStats[];
+        totalLogs: number;
+        totalMinutes: number;
+      }
+    >();
+
+    for (const topic of visibleTopics) {
+      const key = topic.subject.toLowerCase();
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          subject: topic.subject,
+          topics: [],
+          totalLogs: 0,
+          totalMinutes: 0,
+        };
+        groups.set(key, group);
+      }
+      group.topics.push(topic);
+      group.totalLogs += topic.totalLogs;
+      group.totalMinutes += topic.totalMinutes;
+    }
+
+    return Array.from(groups.values()).sort((a, b) => a.subject.localeCompare(b.subject));
+  }, [visibleTopics]);
+
+  function toggleSubject(key: string) {
+    setCollapsedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function openCreateForm(presetSubject?: string) {
     setEditingTopic(null);
-    setSubject(activeSubjectFilter === "all" ? "" : activeSubjectFilter);
+    const nextSubject =
+      presetSubject ?? (activeSubjectFilter === "all" ? "" : activeSubjectFilter);
+    setSubject(nextSubject);
     setName("");
     setFormError(null);
     setFormOpen(true);
+    if (nextSubject) {
+      const key = nextSubject.toLowerCase();
+      setCollapsedSubjects((prev) => {
+        if (!prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
   }
 
   function openEditForm(topic: TopicWithStats) {
@@ -149,9 +206,9 @@ export function TopicsView({
         <button
           type="button"
           className="btn btn-primary"
-          onClick={openCreateForm}
+          onClick={() => openCreateForm()}
         >
-          + New topic
+          + New subject / topic
         </button>
       </div>
 
@@ -289,64 +346,127 @@ export function TopicsView({
           <p>
             Create your first subject and topic to start logging study and revision sessions.
           </p>
-          <button type="button" className="btn btn-primary" onClick={openCreateForm}>
-            Create first topic
+          <button type="button" className="btn btn-primary" onClick={() => openCreateForm()}>
+            Create first subject &amp; topic
           </button>
         </div>
       ) : (
-        <div className="topic-grid">
-          {visibleTopics.map((topic) => (
-            <article key={topic.id} className="glass-panel topic-card">
-              <div className="topic-card-head">
-                <span className="pill">{topic.subject}</span>
-                <span className="mono muted-sm">
-                  {topic.lastStudiedOn ? `Last ${topic.lastStudiedOn}` : "No logs yet"}
-                </span>
-              </div>
+        <div className="subject-sections">
+          {groupedSubjects.map((group) => {
+            const isCollapsed = collapsedSubjects.has(group.key);
+            return (
+              <section
+                key={group.key}
+                className="glass-panel subject-section"
+                aria-label={`Subject ${group.subject}`}
+              >
+                <div className="subject-section-head">
+                  <button
+                    type="button"
+                    className="subject-toggle"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => toggleSubject(group.key)}
+                  >
+                    <span
+                      className={`subject-chevron${isCollapsed ? " is-collapsed" : ""}`}
+                      aria-hidden="true"
+                    >
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </span>
+                    <h2 className="subject-title">{group.subject}</h2>
+                  </button>
 
-              <h2 className="topic-title">{topic.name}</h2>
-
-              <div className="topic-metrics">
-                <div>
-                  <span className="metric-label">Sessions</span>
-                  <span className="metric-inline mono">{topic.totalLogs}</span>
+                  <div className="subject-meta">
+                    <span className="pill mono">
+                      {group.topics.length} {group.topics.length === 1 ? "topic" : "topics"}
+                    </span>
+                    <span className="pill mono">
+                      {group.totalLogs} {group.totalLogs === 1 ? "session" : "sessions"}
+                    </span>
+                    <span className="pill mono">{formatDuration(group.totalMinutes)}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => openCreateForm(group.subject)}
+                    >
+                      + Add topic
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <span className="metric-label">Total time</span>
-                  <span className="metric-inline mono">
-                    {formatDuration(topic.totalMinutes)}
-                  </span>
-                </div>
-              </div>
 
-              <div className="topic-card-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onQuickLog(topic.id)}
-                >
-                  Log session
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => openEditForm(topic)}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm btn-danger-text"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeleteTarget(topic);
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
-            </article>
-          ))}
+                {!isCollapsed && (
+                  <div className="topics-subsection">
+                    <span className="topics-subsection-label">Topics</span>
+                    <div className="topic-grid">
+                      {group.topics.map((topic) => (
+                        <article key={topic.id} className="topic-card">
+                          <div className="topic-card-head">
+                            <h3 className="topic-title">{topic.name}</h3>
+                            <span className="mono muted-sm">
+                              {topic.lastStudiedOn
+                                ? `Last ${topic.lastStudiedOn}`
+                                : "No logs yet"}
+                            </span>
+                          </div>
+
+                          <div className="topic-metrics">
+                            <div>
+                              <span className="metric-label">Sessions</span>
+                              <span className="metric-inline mono">{topic.totalLogs}</span>
+                            </div>
+                            <div>
+                              <span className="metric-label">Total time</span>
+                              <span className="metric-inline mono">
+                                {formatDuration(topic.totalMinutes)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="topic-card-actions">
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => onQuickLog(topic.id)}
+                            >
+                              Log session
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => openEditForm(topic)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm btn-danger-text"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTarget(topic);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
 
